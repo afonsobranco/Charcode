@@ -479,12 +479,27 @@ function applyTheme() {
   document.documentElement.classList.toggle('dark', dark);
   document.getElementById('tico').textContent = dark ? '🌙' : '☀️';
   document.getElementById('tlbl').textContent  = dark ? 'DARK' : 'LIGHT';
+  document.getElementById('tbtn').setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+  const meta = document.getElementById('meta-theme');
+  if (meta) meta.content = dark ? '#07080D' : '#F3F4FA';
   drawBg();
   if (lastR) render(lastR);
 }
 
-function toggleTheme() { dark = !dark; applyTheme(); }
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { dark = e.matches; applyTheme(); });
+function hasSavedTheme() {
+  try { return !!localStorage.getItem('charcode-theme'); } catch (e) { return false; }
+}
+
+function toggleTheme() {
+  dark = !dark;
+  try { localStorage.setItem('charcode-theme', dark ? 'dark' : 'light'); } catch (e) {}
+  applyTheme();
+}
+// Follow the system theme only until the user picks one themselves.
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+  if (hasSavedTheme()) return;
+  dark = e.matches; applyTheme();
+});
 
 // ════════════════════════════════════════════════════════════
 //  BACKGROUND CANVAS
@@ -555,6 +570,7 @@ function warnHtml(msg) {
 function render(r) {
   const el = document.getElementById('res');
   const em = document.getElementById('empty');
+  el.classList.remove('stale');
   if (!r) { el.style.opacity = '0'; em.style.display = 'block'; return; }
   em.style.display = 'none';
 
@@ -619,7 +635,7 @@ function renderSingle(r) {
       ? `<span class="cc">${esc(row.v)}</span>`
       : `<span style="font-family:'JetBrains Mono',monospace;font-size:13px">${esc(row.v)}</span>`;
     const cpyH = (!row.skip && row.raw)
-      ? `<button class="cbtn" onclick="cpv('${escA(row.raw)}','${escA(row.l)}')">copy</button>`
+      ? `<button class="cbtn" aria-label="Copy ${esc(row.l)}" onclick="cpv('${escA(row.raw)}','${escA(row.l)}')">copy</button>`
       : `<span style="color:var(--mu);font-family:'JetBrains Mono',monospace;font-size:10px">—</span>`;
     return `<tr class="dr" onmouseenter="this.style.background=hoverBg()" onmouseleave="this.style.background='transparent'">
       <td class="dl">${esc(row.l)}</td>
@@ -634,9 +650,7 @@ function renderSingle(r) {
       <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 65%,rgba(var(--ar),.055) 0%,transparent 70%);pointer-events:none"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;position:relative">
         <span style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;border-radius:99px;background:rgba(var(--ar),.1);color:var(--a);border:1px solid rgba(var(--ar),.25)">${esc(r.itype)}</span>
-        <button onclick="cpAll()" style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.06em;padding:5px 13px;border-radius:99px;border:1px solid var(--bd);color:var(--mu);background:transparent;cursor:pointer;transition:all .15s"
-          onmouseenter="this.style.color='var(--a)';this.style.borderColor='var(--a)'"
-          onmouseleave="this.style.color='var(--mu)';this.style.borderColor='var(--bd)'">COPY ALL</button>
+        <button class="copyall" onclick="cpAll()">COPY ALL</button>
       </div>
       <div class="char-hero">${disp}</div>
       <p style="color:var(--mu);font-size:14px;margin-top:13px;margin-bottom:5px;line-height:1.55">${esc(r.desc)}</p>
@@ -662,7 +676,7 @@ function renderSearch(r) {
     const label = item.ent
       ? `&amp;${esc(item.ent)};`
       : 'U+' + item.cp.toString(16).toUpperCase().padStart(4, '0');
-    return `<div class="scard" onclick="si('${escA(item.char)}')" title="${esc(item.desc)}">
+    return `<div class="scard" role="button" tabindex="0" onclick="si('${escA(item.char)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();si('${escA(item.char)}')}" title="${esc(item.desc)}">
       <div class="sc-ch">${disp}</div>
       <div class="sc-cp">${label}</div>
       <div class="sc-nm">${esc(item.desc)}</div>
@@ -674,7 +688,7 @@ function renderSearch(r) {
     <div class="card" style="overflow:hidden">
       <div class="shdr">
         <span>&#128269; &ldquo;${esc(r.query)}&rdquo;</span>
-        <span>${r.results.length} result${r.results.length !== 1 ? 's' : ''} &mdash; click to inspect</span>
+        <span>${r.results.length} result${r.results.length !== 1 ? 's' : ''} &mdash; tap to inspect</span>
       </div>
       <div class="sgrid">${cards}</div>
     </div>
@@ -689,13 +703,13 @@ function renderMulti(r) {
       ? `<span class="mc-e">${esc(item.htmlName)}</span>`
       : `<span style="color:var(--mu)">—</span>`;
     return `<tr class="dr" onmouseenter="this.style.background=hoverBg()" onmouseleave="this.style.background='transparent'">
-      <td style="color:var(--mu);font-family:'JetBrains Mono',monospace;font-size:11px;width:36px">${i+1}</td>
-      <td><span class="mc-c" onclick="si('${escA(item.char)}')" title="Click to inspect">${disp}</span></td>
-      <td class="mc-n">${item.cp}</td>
-      <td class="mc-n">${item.hex}</td>
-      <td>${ent}</td>
-      <td class="mc-n" style="letter-spacing:.04em">${esc(item.utf8)}</td>
-      <td class="mc-d">${esc(item.desc)}</td>
+      <td class="mt-idx" style="color:var(--su);font-family:'JetBrains Mono',monospace;font-size:11px;width:36px">${i+1}</td>
+      <td class="mt-ch"><span class="mc-c" role="button" tabindex="0" onclick="si('${escA(item.char)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();si('${escA(item.char)}')}" title="Inspect this character">${disp}</span></td>
+      <td class="mc-n" data-label="Dec">${item.cp}</td>
+      <td class="mc-n" data-label="Hex">${item.hex}</td>
+      <td data-label="HTML name">${ent}</td>
+      <td class="mc-n" data-label="UTF-8" style="letter-spacing:.04em">${esc(item.utf8)}</td>
+      <td class="mc-d" data-label="Description">${esc(item.desc)}</td>
     </tr>`;
   }).join('');
 
@@ -704,7 +718,7 @@ function renderMulti(r) {
     <div class="card" style="overflow:hidden">
       <div class="shdr">
         <span>&#9776; Multi-character breakdown</span>
-        <span>${r.items.length} code point${r.items.length !== 1 ? 's' : ''} &mdash; click char to inspect</span>
+        <span>${r.items.length} code point${r.items.length !== 1 ? 's' : ''} &mdash; tap a character to inspect</span>
       </div>
       <div style="overflow-x:auto">
         <table class="mt">
@@ -726,7 +740,11 @@ let dTimer = null;
 
 function onInp(v) {
   clearTimeout(dTimer);
-  document.getElementById('clrbtn').style.opacity = v.length ? '1' : '0';
+  // Dim the previous result right away so it never looks like the answer to the new text.
+  if (lastR) document.getElementById('res').classList.add('stale');
+  const clr = document.getElementById('clrbtn');
+  clr.style.opacity = v.length ? '1' : '0';
+  clr.style.pointerEvents = v.length ? 'auto' : 'none';
   const bw = document.getElementById('bwrap');
   const bb = document.getElementById('tbadge');
   // Use v.length, not v.trim(), so whitespace chars like space and &nbsp; aren't ignored
@@ -769,7 +787,18 @@ function si(v) {
 //  COPY
 // ════════════════════════════════════════════════════════════
 function cpv(raw, lbl) {
-  navigator.clipboard.writeText(raw).then(() => showToast(lbl + ' copied'));
+  copyText(raw).then(() => showToast(lbl + ' copied'), () => showToast('Copy failed'));
+}
+
+// Clipboard API where available, with a textarea fallback for older/insecure contexts.
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+  return new Promise((resolve, reject) => {
+    const t = document.createElement('textarea');
+    t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy') ? resolve() : reject(); } catch (e) { reject(e); } finally { t.remove(); }
+  });
 }
 
 function cpAll() {
@@ -793,7 +822,7 @@ function cpAll() {
       ? `Win-1252:    0x${r.w1252.toString(16).toUpperCase()}`
       : null,
   ].filter(Boolean).join('\n');
-  navigator.clipboard.writeText(lines).then(() => showToast('All data copied'));
+  copyText(lines).then(() => showToast('All data copied'), () => showToast('Copy failed'));
 }
 
 // ════════════════════════════════════════════════════════════
@@ -815,11 +844,11 @@ function showToast(msg) {
   });
   el.className = 'ti';
   clearTimeout(tTimer);
-  tTimer = setTimeout(() => { el.className = 'to'; }, 2200);
+  tTimer = setTimeout(() => { el.className = 'to'; }, 4000);
 }
 
 // ════════════════════════════════════════════════════════════
 //  INIT
 // ════════════════════════════════════════════════════════════
 buildCloud();
-drawBg();
+applyTheme();
